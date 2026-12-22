@@ -35,7 +35,7 @@ const INTENTS: { value: OnboardingIntent; title: string; body: string; icon: typ
     { value: 'shop', title: 'I run a shop', body: 'Take vetted jobs from the DiscoverMake network.', icon: Factory },
 ];
 
-const SIGNUP_HREF = '/signin?mode=create&next=/builds';
+const SIGNUP_HREF = '/signin?mode=create&passkey=1&next=/builds';
 
 function session(): Storage | null {
     try {
@@ -56,6 +56,7 @@ export function OnboardingFlow() {
     const [state, setState] = useState<OnboardingState | null>(null);
     const heading = useRef<HTMLHeadingElement>(null);
     const lastStep = useRef<number | null>(null);
+    const quoting = useRef<Promise<FirstBuild> | null>(null);
 
     useEffect(() => setState(loadState(session())), []);
     useEffect(() => {
@@ -221,7 +222,7 @@ export function OnboardingFlow() {
                         </h1>
                         <p className="mt-2 text-fg-muted">We are quoting our sample wall bracket through the same engine your own files use. Nothing here is simulated.</p>
                         <div className="mt-6">
-                            <FirstBuildStep firstBuild={state.firstBuild} onQuoted={(fb: FirstBuild) => update((s) => ({ ...s, firstBuild: fb }))} />
+                            <FirstBuildStep firstBuild={state.firstBuild} inFlight={quoting} onQuoted={(fb: FirstBuild) => update((s) => ({ ...s, firstBuild: fb }))} />
                         </div>
                     </section>
                 )}
@@ -230,10 +231,13 @@ export function OnboardingFlow() {
                     <section aria-labelledby="onb-title">
                         <p className="eyebrow">Keep it</p>
                         <h1 id="onb-title" ref={heading} tabIndex={-1} className="mt-2 font-display font-wide text-3xl font-extrabold tracking-tight focus:outline-none sm:text-4xl">
-                            Save your build
+                            {state.firstBuild ? 'Save your build' : 'Create your account'}
                         </h1>
                         <p className="mt-2 text-fg-muted">
-                            Create an account with a passkey to keep this quote and your picks on every device. No password to remember. You can also keep going as a guest; this device remembers your builds.
+                            {state.firstBuild
+                                ? 'Confirm your email and add a passkey to keep this quote and your picks on every device.'
+                                : 'Confirm your email and add a passkey to keep your builds and quotes on every device.'}{' '}
+                            No password to remember. You can also keep going as a guest; this device remembers your builds.
                         </p>
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                             <Link
@@ -243,7 +247,7 @@ export function OnboardingFlow() {
                                 data-testid="onboarding-passkey"
                             >
                                 <KeyRound className="h-5 w-5" aria-hidden />
-                                Save your build with a passkey
+                                {state.firstBuild ? 'Save your build with a passkey' : 'Create an account with a passkey'}
                             </Link>
                             <Link
                                 href="/"

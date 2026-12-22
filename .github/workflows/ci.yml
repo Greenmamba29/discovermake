@@ -1,7 +1,7 @@
 # DiscoverMake CI: the gate every change to main must pass.
 #   web     typecheck, lint (zero warnings), vitest against Postgres 16, production build
 #   worker  the CAD worker's pytest, with the real SolidCraft engine (release binary, sha256-checked)
-#   e2e     the release gate (a full real order), smoke, and both "Make it in 3D" journeys at 390 + 1280 px
+#   e2e     the release gate (a full real order), smoke, onboarding, and both "Make it in 3D" journeys at 390 + 1280 px
 name: ci
 
 on:
@@ -89,8 +89,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       # Filters, not paths: a journey a branch does not have yet is simply skipped.
-      - name: Release gate, smoke and Make it in 3D journeys
-        run: bunx playwright test order.spec smoke.spec text-to-cad-journey solidcraft-sizes-journey --project=chromium
+      - name: Release gate, smoke, onboarding and Make it in 3D journeys
+        run: bunx playwright test order.spec smoke.spec onboarding-journey text-to-cad-journey solidcraft-sizes-journey --project=chromium
         env:
           CI: "true"
       - if: failure()
