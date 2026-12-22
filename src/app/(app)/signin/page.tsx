@@ -8,8 +8,11 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null
 
-/** /signin?next=/path&mode=create — email code, passkey, Google / Apple (ADR-0009). */
+/**
+ * /signin?next=/path&mode=create — email code, passkey, Google / Apple (ADR-0009).
+ * `passkey=1` (onboarding's "Save your build with a passkey") offers to add one right after the code.
+ */
 export default async function SignInPage({ searchParams }: Props) {
     const sp = await searchParams
-    return <SignInScreen next={safeNextPath(one(sp.next))} mode={one(sp.mode) === 'create' ? 'create' : 'signin'} error={one(sp.error)} />
+    return <SignInScreen next={safeNextPath(one(sp.next))} mode={one(sp.mode) === 'create' ? 'create' : 'signin'} offerPasskey={one(sp.passkey) === '1'} error={one(sp.error)} />
 }

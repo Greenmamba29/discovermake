@@ -138,8 +138,10 @@ describe('OnboardingFlow', () => {
     it('the save step offers a passkey signup and "Not now", and both complete onboarding', async () => {
         saveState(sessionStorage, { ...INITIAL_STATE, step: 3, intent: 'discover', interests: ['garden', 'bikes', 'audio', 'drones', 'robotics'] });
         render(<OnboardingFlow />);
-        expect(await screen.findByRole('heading', { level: 1, name: 'Save your build' })).toBeTruthy();
-        expect(screen.getByTestId('onboarding-passkey').getAttribute('href')).toBe('/signin?mode=create&next=/builds');
+        // No quote yet (step 3 was skipped), so nothing here promises to keep one.
+        expect(await screen.findByRole('heading', { level: 1, name: 'Create your account' })).toBeTruthy();
+        expect(screen.queryByText(/keep this quote/)).toBeNull();
+        expect(screen.getByTestId('onboarding-passkey').getAttribute('href')).toBe('/signin?mode=create&passkey=1&next=/builds');
         const notNow = screen.getByTestId('onboarding-not-now');
         expect(notNow.getAttribute('href')).toBe('/');
         await act(async () => {
