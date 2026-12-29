@@ -8,7 +8,7 @@
  * Real state only: the first build and the Discover card go through the real upload → analyze →
  * quote API.
  */
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { E2E_BASE_URL } from '../../playwright.config';
 import { sampleBracketDxf } from '../../src/lib/sample-dxf';
 
@@ -89,7 +89,7 @@ test.describe('phone (390px)', () => {
 
         // Step 4: save with a passkey, or Not now.
         await expect(page.getByRole('heading', { level: 1, name: 'Save your build' })).toBeVisible();
-        await expect(page.getByTestId('onboarding-passkey')).toHaveAttribute('href', '/signin?mode=create&next=/builds');
+        await expect(page.getByTestId('onboarding-passkey')).toHaveAttribute('href', '/signin?mode=create&passkey=1&next=/builds');
         await page.getByTestId('onboarding-not-now').click();
         await page.waitForURL((url) => url.pathname === '/');
         await expect(page.getByRole('heading', { level: 1, name: 'What do you want to make?' })).toBeVisible();
@@ -134,6 +134,81 @@ test.describe('phone (390px)', () => {
         await page.getByTestId('make-tile-cnc').getByRole('link').click();
         await page.waitForURL(/\/make\/ai\?prompt=/);
         await expect(page.getByLabel('What do you want to make?')).toHaveValue(/CNC-machined/);
+    });
+});
+
+test.describe('saving the first build (390px)', () => {
+    test.use({ viewport: PHONE });
+
+    /** Onboarding with only the first build, then the passkey button, up to a confirmed email. */
+    async function saveWithEmail(page: Page, email: string) {
+        await page.goto('/onboarding');
+        await page.getByTestId('onboarding-skip').click();
+        await page.getByTestId('onboarding-skip').click();
+        await expect(page.getByTestId('first-build-price')).toBeVisible({ timeout: 15_000 });
+        await page.getByTestId('onboarding-continue').click();
+        await page.getByTestId('onboarding-passkey').click();
+        await page.waitForURL(/\/signin\?mode=create&passkey=1/);
+        await page.getByTestId('signin-email').fill(email);
+        await page.getByTestId('signin-email-submit').click();
+        const code = (await page.getByTestId('signin-dev-code').locator('.font-mono').textContent())!.trim();
+        await page.getByTestId('signin-code').fill(code);
+        await page.getByTestId('signin-code-submit').click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Add a passkey' })).toBeFocused();
+        await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+    }
+
+    test('a new visitor gets an account, a passkey and their build, and can sign back in with it', async ({ page, context }) => {
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('WebAuthn.enable');
+        await cdp.send('WebAuthn.addVirtualAuthenticator', {
+            options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+        });
+        const email = `onboard-${Date.now().toString(36)}@example.com`;
+        await saveWithEmail(page, email);
+        await page.getByTestId('signin-add-passkey').click();
+        await page.waitForURL(/\/builds$/);
+        await expect(page.locator('[data-testid^="build-row-"]')).toHaveCount(1);
+        await expect(page.getByTestId('builds-guest-banner')).toHaveCount(0);
+        const me = await (await page.request.get('/api/me')).json();
+        expect(me.viewer.email).toBe(email);
+        expect(me.passkeys).toHaveLength(1);
+
+        await page.goto('/me');
+        await page.getByTestId('me-signout').click();
+        await page.waitForURL(/\/signin/);
+        await page.getByTestId('signin-passkey').click();
+        await page.waitForURL(/\/builds$/);
+        await expect(page.locator('[data-testid^="build-row-"]')).toHaveCount(1);
+    });
+
+    test('declining the passkey still leaves them signed in with the build saved', async ({ page }) => {
+        await saveWithEmail(page, `onboard-skip-${Date.now().toString(36)}@example.com`);
+        await page.getByTestId('signin-skip-passkey').click();
+        await page.waitForURL(/\/builds$/);
+        await expect(page.locator('[data-testid^="build-row-"]')).toHaveCount(1);
+        const me = await (await page.request.get('/api/me')).json();
+        expect(me.viewer).not.toBeNull();
+        expect(me.passkeys).toHaveLength(0);
+    });
+
+    test('leaving the price step mid-quote and coming back uploads the sample once', async ({ page }) => {
+        let uploads = 0;
+        page.on('request', (r) => {
+            if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/parts') uploads += 1;
+        });
+        await page.route('**/api/quotes', async (r) => {
+            await new Promise((done) => setTimeout(done, 1_500));
+            await r.continue();
+        });
+        await page.goto('/onboarding');
+        await page.getByTestId('onboarding-skip').click();
+        await page.getByTestId('onboarding-skip').click();
+        await expect(page.getByTestId('first-build-running')).toBeVisible();
+        await page.getByTestId('onboarding-back').click();
+        await page.getByTestId('onboarding-skip').click();
+        await expect(page.getByTestId('first-build-price')).toBeVisible({ timeout: 15_000 });
+        expect(uploads).toBe(1);
     });
 });
 

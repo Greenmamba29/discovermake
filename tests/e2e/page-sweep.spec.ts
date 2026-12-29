@@ -144,8 +144,8 @@ const SCREENS: Screen[] = [
         url: () => '/onboarding',
         before: onboardingAt(3),
         pattern: async (page) => {
-            await expect(page.getByRole('heading', { level: 1, name: 'Save your build' })).toBeVisible();
-            await expect(page.getByTestId('onboarding-passkey')).toHaveAttribute('href', '/signin?mode=create&next=/builds');
+            await expect(page.getByRole('heading', { level: 1, name: 'Create your account' })).toBeVisible();
+            await expect(page.getByTestId('onboarding-passkey')).toHaveAttribute('href', '/signin?mode=create&passkey=1&next=/builds');
             await expect(page.getByTestId('onboarding-not-now')).toHaveAttribute('href', '/');
         },
     },

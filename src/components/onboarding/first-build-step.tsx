@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowRight, FileUp, Loader2, RefreshCw, Timer } from 'lucide-react';
 import type { TrustLevel } from '@/contracts';
 import { FlatPattern } from '@/components/part/part-preview';
@@ -19,43 +19,54 @@ export const FIRST_BUILD_PRESET: QuotePreset = { materialId: 'mat_al_6061', thic
 
 type Run = { kind: 'running'; label: string } | { kind: 'error'; message: string } | { kind: 'idle' };
 
+/** Upload → analyze → quote the bundled sample through the real API. */
+async function priceSample(onStage: (label: string) => void): Promise<FirstBuild> {
+    const t0 = performance.now();
+    onStage('Uploading the sample bracket');
+    const part = await uploadAndAnalyze(sampleBracketFile(), undefined, () => onStage('Reading geometry, holes and cut length'));
+    onStage('Pricing it with a partner shop rate card');
+    const quote = await quotePreset(part, FIRST_BUILD_PRESET);
+    if (!quote || !part.preview) throw new Error('The sample could not be priced right now. Try again in a moment.');
+    return {
+        partId: part.id,
+        quoteId: quote.id,
+        subtotalCents: quote.subtotalCents,
+        currency: quote.currency,
+        trustLevel: quote.trustLevel,
+        orderable: quote.orderable,
+        shipDate: quote.shipDate,
+        materialName: quote.summary.materialName,
+        thicknessLabel: quote.summary.thicknessLabel,
+        widthMm: part.preview.widthMm,
+        heightMm: part.preview.heightMm,
+        svgPath: part.preview.svgPath,
+        elapsedMs: Math.round(performance.now() - t0),
+    };
+}
+
 /**
  * Onboarding step 3, the "aha" moment: the bundled sample DXF goes through the real
  * upload → analyze → quote API and shows the real price and its trust level in seconds.
  * "Use my own file" runs the same pipeline on the visitor's DXF and opens the configurator.
+ * `inFlight` lives in the flow, so leaving this step mid-quote and coming back joins the running
+ * quote instead of uploading the sample (and creating a build) twice.
  */
-export function FirstBuildStep({ firstBuild, onQuoted }: { firstBuild: FirstBuild | null; onQuoted: (fb: FirstBuild) => void }) {
+export function FirstBuildStep({ firstBuild, inFlight, onQuoted }: { firstBuild: FirstBuild | null; inFlight: RefObject<Promise<FirstBuild> | null>; onQuoted: (fb: FirstBuild) => void }) {
     const [run, setRun] = useState<Run>({ kind: 'idle' });
     const started = useRef(false);
     const own = usePartUpload();
     const ownInput = useRef<HTMLInputElement>(null);
 
     const quoteSample = async () => {
-        const t0 = performance.now();
-        setRun({ kind: 'running', label: 'Uploading the sample bracket' });
+        setRun({ kind: 'running', label: 'Pricing the sample bracket' });
+        const quote = (inFlight.current ??= priceSample((label) => setRun({ kind: 'running', label })));
         try {
-            const part = await uploadAndAnalyze(sampleBracketFile(), undefined, () => setRun({ kind: 'running', label: 'Reading geometry, holes and cut length' }));
-            setRun({ kind: 'running', label: 'Pricing it with a partner shop rate card' });
-            const quote = await quotePreset(part, FIRST_BUILD_PRESET);
-            if (!quote || !part.preview) throw new Error('The sample could not be priced right now. Try again in a moment.');
-            onQuoted({
-                partId: part.id,
-                quoteId: quote.id,
-                subtotalCents: quote.subtotalCents,
-                currency: quote.currency,
-                trustLevel: quote.trustLevel,
-                orderable: quote.orderable,
-                shipDate: quote.shipDate,
-                materialName: quote.summary.materialName,
-                thicknessLabel: quote.summary.thicknessLabel,
-                widthMm: part.preview.widthMm,
-                heightMm: part.preview.heightMm,
-                svgPath: part.preview.svgPath,
-                elapsedMs: Math.round(performance.now() - t0),
-            });
+            onQuoted(await quote);
             setRun({ kind: 'idle' });
         } catch (err) {
             setRun({ kind: 'error', message: errorMessage(err) });
+        } finally {
+            if (inFlight.current === quote) inFlight.current = null;
         }
     };
 

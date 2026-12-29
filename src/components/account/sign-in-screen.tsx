@@ -9,7 +9,7 @@ import { Field, TextInput } from '@/components/ui/field';
 import { Notice } from '@/components/ui/state';
 import { errorMessage } from '@/lib/api';
 import { accountApi, useInvalidateAccount, useMe } from './account-api';
-import { passkeyErrorMessage, passkeysSupported, signInWithPasskey } from './passkey-client';
+import { addPasskey, passkeyErrorMessage, passkeysSupported, signInWithPasskey } from './passkey-client';
 
 const OAUTH_ERRORS: Record<string, string> = {
     state: 'That sign-in link expired or was opened in another browser. Try again.',
@@ -19,14 +19,18 @@ const OAUTH_ERRORS: Record<string, string> = {
     exchange: 'We could not reach the sign-in provider. Try again in a moment.',
 };
 
-type Step = { kind: 'email' } | { kind: 'code'; email: string; challengeId: string; devCode?: string };
+type Step = { kind: 'email' } | { kind: 'code'; email: string; challengeId: string; devCode?: string } | { kind: 'add-passkey' };
 
 /**
  * Sign in / create an account (ADR-0009). Deferred signup (Behance pattern): people quote and
  * build first, and are asked to sign in only to save, order or sell. Email code first, then
  * passkey, then Google / Apple when this deployment has them.
+ *
+ * A passkey can only be registered to an account that exists, so a new visitor who asked for one
+ * (`offerPasskey`) confirms their email first and is then offered the passkey. Declining keeps
+ * the account: they are already signed in.
  */
-export function SignInScreen({ next, mode, error }: { next: string; mode: 'signin' | 'create'; error: string | null }) {
+export function SignInScreen({ next, mode, error, offerPasskey = false }: { next: string; mode: 'signin' | 'create'; error: string | null; offerPasskey?: boolean }) {
     const router = useRouter();
     const me = useMe();
     const invalidate = useInvalidateAccount();
@@ -39,9 +43,11 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
     const [canPasskey, setCanPasskey] = useState(false);
     const codeRef = useRef<HTMLInputElement>(null);
     const emailRef = useRef<HTMLInputElement>(null);
+    const headingRef = useRef<HTMLHeadingElement>(null);
     useEffect(() => setCanPasskey(passkeysSupported()), []);
     useEffect(() => {
         if (step.kind === 'code') codeRef.current?.focus();
+        if (step.kind === 'add-passkey') headingRef.current?.focus();
     }, [step]);
 
     const providers = me.data?.providers ?? ['email', 'passkey'];
@@ -88,10 +94,38 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
         setPending('code');
         try {
             await accountApi.emailVerify(step.challengeId, code.trim());
+            if (await shouldOfferPasskey()) {
+                setStep({ kind: 'add-passkey' });
+                setPending(null);
+                void invalidate(); // the header shows the account straight away
+                return;
+            }
             await finish();
         } catch (err) {
             setFieldError(errorMessage(err));
             codeRef.current?.focus();
+            setPending(null);
+        }
+    }
+
+    /** Signed in by now: never block on this check, and never offer a second passkey. */
+    async function shouldOfferPasskey(): Promise<boolean> {
+        if (!offerPasskey || !canPasskey) return false;
+        try {
+            return (await accountApi.me()).passkeys.length === 0;
+        } catch {
+            return false;
+        }
+    }
+
+    async function registerPasskey() {
+        setFormError(null);
+        setPending('passkey');
+        try {
+            await addPasskey();
+            await finish();
+        } catch (err) {
+            setFormError(passkeyErrorMessage(err) ?? 'No passkey was added. Try again, or skip it: your account is ready either way.');
             setPending(null);
         }
     }
@@ -103,10 +137,33 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
             await signInWithPasskey();
             await finish();
         } catch (err) {
-            const msg = passkeyErrorMessage(err);
+            // Browsers report "no passkey here" and "cancelled" the same way. Someone creating an
+            // account most likely has none, so point them to the step that works.
+            const msg = passkeyErrorMessage(err) ?? (create ? 'No passkey was used. If you are new here, continue with your email first.' : null);
             if (msg) setFormError(msg);
             setPending(null);
         }
+    }
+
+    if (step.kind === 'add-passkey') {
+        return (
+            <Shell title="Add a passkey" lead="Your account is ready and your builds are saved. Next time, sign in with your fingerprint, face or screen lock." headingRef={headingRef}>
+                {formError && (
+                    <Notice tone="error" className="mb-4" testId="signin-error">
+                        {formError}
+                    </Notice>
+                )}
+                <div className="flex flex-col gap-3">
+                    <Button size="lg" onClick={registerPasskey} loading={pending === 'passkey'} disabled={pending !== null} data-testid="signin-add-passkey">
+                        {pending !== 'passkey' && <Fingerprint className="h-5 w-5" aria-hidden />}
+                        Add a passkey
+                    </Button>
+                    <Button variant="secondary" size="lg" onClick={() => void finish()} disabled={pending !== null} data-testid="signin-skip-passkey">
+                        Not now
+                    </Button>
+                </div>
+            </Shell>
+        );
     }
 
     if (me.data?.viewer && pending === null) {
@@ -123,9 +180,11 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
         <Shell
             title={create ? 'Save your build' : 'Sign in'}
             lead={
-                create
-                    ? 'Create a free account so your builds, quotes and orders stay with you on every device. No password needed.'
-                    : 'Use a code from your email or a passkey. No password needed.'
+                create && offerPasskey
+                    ? 'Confirm your email, then add a passkey. Your builds, quotes and orders stay with you on every device. No password needed.'
+                    : create
+                      ? 'Create a free account so your builds, quotes and orders stay with you on every device. No password needed.'
+                      : 'Use a code from your email or a passkey. No password needed.'
             }
         >
             {formError && (
@@ -227,7 +286,7 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
                 {providers.includes('passkey') && (
                     <Button variant="secondary" size="lg" onClick={passkey} loading={pending === 'passkey'} disabled={pending !== null || !canPasskey} data-testid="signin-passkey" aria-describedby={!canPasskey ? 'passkey-unsupported' : undefined}>
                         {pending !== 'passkey' && <Fingerprint className="h-5 w-5" aria-hidden />}
-                        Sign in with a passkey
+                        {create ? 'I already have a passkey' : 'Sign in with a passkey'}
                     </Button>
                 )}
                 {!canPasskey && (
@@ -251,11 +310,13 @@ export function SignInScreen({ next, mode, error }: { next: string; mode: 'signi
     );
 }
 
-function Shell({ title, lead, children }: { title: string; lead: string; children: React.ReactNode }) {
+function Shell({ title, lead, children, headingRef }: { title: string; lead: string; children: React.ReactNode; headingRef?: React.Ref<HTMLHeadingElement> }) {
     return (
         <div className="mx-auto w-full max-w-md px-4 py-10 sm:py-16">
             <p className="eyebrow">Account</p>
-            <h1 className="mt-2 font-display font-wide text-3xl font-extrabold">{title}</h1>
+            <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="mt-2 font-display font-wide text-3xl font-extrabold focus:outline-none">
+                {title}
+            </h1>
             <p className="mt-2 text-fg-muted">{lead}</p>
             <div className="mt-8 rounded-2xl bg-graphite-900 p-5 ring-1 ring-graphite-700 sm:p-6">{children}</div>
         </div>
