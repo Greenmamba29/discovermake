@@ -19,6 +19,13 @@ export function MaterialsStrip() {
             </ul>
         );
     }
+    if (data.materials.length === 0) {
+        return (
+            <p className="text-sm text-ink-muted" data-testid="materials-empty">
+                Planned for launch: aluminum, steel, stainless, brass, acrylic, birch plywood and walnut. Thicknesses and prices appear here once a partner shop is live.
+            </p>
+        );
+    }
     return (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {data.materials.map((m) => {

@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { ArrowRight, BadgeCheck, FileCheck2, PackageCheck, ScanLine, ShieldCheck, Truck, UploadCloud, Wrench } from 'lucide-react'
 import { HomeIntake } from '@/components/home/home-intake'
+import { QuoteStatus } from '@/components/home/quote-status'
 import { MakeTiles } from '@/components/home/make-tiles'
 import { RecentBuilds } from '@/components/home/recent-builds'
 import { MaterialsStrip } from '@/components/marketing/materials-strip'
-import { HeroPart } from '@/components/marketing/hero-part'
+import { HeroCut } from '@/components/marketing/hero-cut'
 import { TourEntry } from '@/components/onboarding/tour-entry'
 import { env } from '@/server/env'
 
@@ -34,8 +35,7 @@ export default function HomePage() {
                 <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-12 pt-8 sm:px-6 md:grid-cols-[1.15fr_1fr] md:pb-16 md:pt-14">
                     <div className="min-w-0">
                         <TourEntry />
-                        <p className="eyebrow">Discover. Make. Build.</p>
-                        <h1 className="mt-3 font-display font-wide text-[2.5rem] font-extrabold leading-[1.02] tracking-tight text-ink sm:text-6xl">
+                        <h1 className="font-display font-wide text-[2.5rem] font-extrabold leading-[1.02] tracking-tight text-ink sm:text-6xl">
                             What do you want to make?
                         </h1>
                         <p className="mt-4 max-w-lg text-lg leading-relaxed text-ink-muted">
@@ -43,24 +43,11 @@ export default function HomePage() {
                         </p>
                         <div className="mt-7 max-w-xl">
                             <HomeIntake makeAiEnabled={makeAiEnabled} />
+                            <QuoteStatus />
                         </div>
                     </div>
-                    <div className="hidden rounded-3xl bg-paper-raised p-4 ring-1 ring-paper-line sm:p-6 md:block">
-                        <HeroPart />
-                        <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-paper-line pt-4 font-mono text-xs text-ink-muted">
-                            <div>
-                                <dt className="eyebrow">Quote</dt>
-                                <dd className="mt-1 text-ink">Instant</dd>
-                            </div>
-                            <div>
-                                <dt className="eyebrow">Ship date</dt>
-                                <dd className="mt-1 text-ink">On every quote</dd>
-                            </div>
-                            <div>
-                                <dt className="eyebrow">Inspection</dt>
-                                <dd className="mt-1 text-ink">Every order</dd>
-                            </div>
-                        </dl>
+                    <div className="min-w-0">
+                        <HeroCut />
                     </div>
                 </div>
             </section>
@@ -104,7 +91,7 @@ export default function HomePage() {
             <section id="materials" aria-labelledby="materials-heading" className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6">
                 <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
                     <h2 id="materials-heading" className="font-display font-wide text-2xl font-bold text-ink sm:text-3xl">
-                        Materials in stock
+                        Materials
                     </h2>
                     <p className="text-sm text-ink-muted">Finishes: powder coat in five colors, Type II anodize, deburring.</p>
                 </div>
